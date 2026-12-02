@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050407">
+<title>Для тебя</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050407}
+body{color:#f5dce8;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#words{
+ position:fixed;left:5%;right:5%;bottom:calc(6% + env(safe-area-inset-bottom));
+ min-height:5.5em;display:flex;flex-direction:column;justify-content:center;align-items:center;
+ text-align:center;white-space:pre-line;pointer-events:none;
+ font:clamp(13px,3.8vw,19px)/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+ color:#f4c9dc;text-shadow:0 0 12px rgba(238,91,157,.42);
+ opacity:0;transform:translateY(8px);
+ transition:opacity .9s ease,transform .9s ease
+}
+#words.on{opacity:1;transform:translateY(0)}
+#words small{display:block;margin-top:7px;font:clamp(10px,2.9vw,13px)/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:#c9aabb}
+
+#gate{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,#24101d 0%,#09060b 58%,#050407 100%);text-align:center}
+#gate-card{width:min(100%,360px)}
+#gate-heart{font-size:38px;color:#ff75a9;text-shadow:0 0 24px #e84c91;margin-bottom:22px}
+#gate h1{font-size:clamp(20px,6vw,27px);font-weight:500;line-height:1.45;color:#ffe1ed;margin:0 0 10px}
+#gate p{font-size:13px;line-height:1.6;color:#c9aabb;margin:0 0 24px}
+#password{width:100%;height:50px;border:1px solid #75405b;border-radius:12px;background:#160d15;color:#ffe5ef;text-align:center;font:16px ui-monospace,monospace;outline:none;padding:0 14px}
+#password:focus{border-color:#ff75a9;box-shadow:0 0 0 3px #ff75a922}
+#unlock{width:100%;height:48px;margin-top:12px;border:0;border-radius:12px;background:linear-gradient(100deg,#b73570,#e65b91);color:white;font:15px ui-monospace,monospace}
+#wrong{height:20px;margin-top:12px;color:#ff9ab9;font-size:12px}
+body.locked canvas,body.locked #words{visibility:hidden}
+#gate.hidden{display:none}
+</style>
+</head>
+<body class="locked">
+<div id="gate">
+ <div id="gate-card">
+  <div id="gate-heart">♥</div>
+  <h1>У меня есть кое-что для тебя</h1>
+  <p>Введи пароль, чтобы открыть маленький сюрприз</p>
+  <form id="unlock-form">
+   <input id="password" type="password" placeholder="Пароль" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Пароль">
+   <button id="unlock" type="submit">Открыть ♥</button>
+  </form>
+  <div id="wrong" aria-live="polite"></div>
+ </div>
+</div>
+<canvas id="art"></canvas>
+<div id="words"></div>
+<script>
+(()=>{
+'use strict';
+
+const canvas=document.getElementById('art');
+const ctx=canvas.getContext('2d',{alpha:true});
+const words=document.getElementById('words');
+const gate=document.getElementById('gate');
+const form=document.getElementById('unlock-form');
+const passwordInput=document.getElementById('password');
+const wrong=document.getElementById('wrong');
+let started=false;
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ // This is a playful gate, not real authentication: the page is static and its code is public.
+ if(passwordInput.value==='I love you'){
+  gate.classList.add('hidden');document.body.classList.remove('locked');
+  if(!started){started=true;resize();requestAnimationFrame(draw);}
+ }else{wrong.textContent='Кажется, пароль немного другой';passwordInput.select();}
+});
+
+const colors={
+ pink:['#ff4f91','#ff76aa','#ed4d86','#ff9fc1','#d84282','#f7bfd4'],
+ red:['#ff526b','#ec3e5e','#ff8190','#c92f5c','#ffb0b7'],
+ lilac:['#c38be8','#a77bd5','#e7a9ef','#8b70c7','#d78bd1'],
+ gold:['#ffd27a','#f7a94b','#fff0ad','#df8d52'],
+ green:['#5caf83','#7bc99b','#438f70','#a0d7a8'],
+ white:['#fff0f5','#f8cfe1','#d8b8e9']
+};
+const scenes=[
+ {shape:'heart',headline:'Ты — самое прекрасное,\nчто случилось в моей жизни.',detail:'И я каждый день благодарен за то, что ты рядом.',palette:['pink','red','white']},
+ {shape:'rose',headline:'Если бы я мог, я дарил бы тебе цветы\nкаждый день.',detail:'Потому что даже самый красивый цветок не сравнится с тобой.',palette:['pink','red','green','gold']},
+ {shape:'butterfly',headline:'Ты появилась — и всё вокруг\nстало немного красивее.',detail:'Как будто в моей жизни стало больше света и красок.',palette:['lilac','pink','white']},
+ {shape:'loveletter',headline:'Есть тысячи слов, но главное\nвсегда одно: я тебя люблю.',detail:'И мне хочется повторять это снова и снова.',palette:['pink','gold','white']},
+ {shape:'couple',headline:'Из всех случайностей жизни\nмоя любимая — встреча с тобой.',detail:'Я бы снова прошёл весь путь, чтобы найти тебя.',palette:['lilac','pink','white']},
+ {shape:'heart',headline:'Я очень сильно тебя люблю <3',detail:'Ты — моё самое дорогое чудо.',palette:['red','pink','gold']}
+];
+
+let W=0,H=0,D=1,particles=[],effects=[],sceneNo=0,sceneStarted=0,lastFrame=0;
+const rand=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const glyphs='.:;,*+xX%#@';
+
+function heart(x,y,cx=0,cy=0,sx=1,sy=1){
+ const a=(x-cx)/sx,b=(y-cy)/sy;
+ return Math.pow(a*a+b*b-1,3)-a*a*b*b*b<=0;
+}
+function ellipse(x,y,cx,cy,rx,ry,angle=0){
+ const dx=x-cx,dy=y-cy,c=Math.cos(angle),s=Math.sin(angle);
+ const u=dx*c+dy*s,v=-dx*s+dy*c;
+ return u*u/(rx*rx)+v*v/(ry*ry)<=1;
+}
+function inRose(x,y){
+ const px=x,py=y+.35,r=Math.hypot(px,py),a=Math.atan2(py,px);
+ const bloom=r<(.12+.46*Math.abs(Math.cos(4*a))+.17*Math.abs(Math.cos(7*a)));
+ const center=r<.105;
+ const stem=Math.abs(x-.10*(y-.08))<.027&&y>.05&&y<1.04;
+ const leafL=ellipse(x,y,-.23,.57,.28,.105,-.48);
+ const leafR=ellipse(x,y,.31,.78,.28,.10,.55);
+ return bloom||center||stem||leafL||leafR;
+}
+function inButterfly(x,y){
+ const wings=ellipse(x,y,-.28,-.10,.35,.47,-.42)||
+             ellipse(x,y,.28,-.10,.35,.47,.42)||
+             ellipse(x,y,-.23,.39,.24,.25,.5)||
+             ellipse(x,y,.23,.39,.24,.25,-.5);
+ const body=Math.abs(x)<.035&&y>-.55&&y<.65;
+ const antenna=(Math.abs(y+(.78-Math.abs(x)*1.3))<.025&&Math.abs(x)<.17);
+ const heartMark=heart(x,y+.05,0,.03,.13,.12);
+ return wings||body||antenna||heartMark;
+}
+function inLetter(x,y){
+ const envelope=Math.abs(x)<.91&&Math.abs(y-.15)<.48;
+ const left=Math.abs(y-(.15+Math.abs(x)*.52))<.025&&Math.abs(x)<.91;
+ const right=Math.abs(y-(.15+Math.abs(x)*.52))<.025&&Math.abs(x)<.91;
+ const seal=heart(x,y,-.0,.22,.23,.22);
+ return envelope||left||right||seal;
+}
+function inCouple(x,y){
+ const head1=ellipse(x,y,-.29,-.48,.16,.16);
+ const head2=ellipse(x,y,.25,-.48,.16,.16);
+ const body1=ellipse(x,y,-.29,-.02,.20,.43,-.10);
+ const body2=ellipse(x,y,.25,-.02,.20,.43,.10);
+ const joinedArms=ellipse(x,y,-.01,-.05,.34,.075,-.12);
+ const littleHeart=heart(x,y,-.02,-.64,.15,.13);
+ return head1||head2||body1||body2||joinedArms||littleHeart;
+}
+function inside(shape,x,y){
+ if(shape==='heart')return heart(x,y,0,-.02,1.05,.96);
+ if(shape==='rose')return inRose(x,y);
+ if(shape==='butterfly')return inButterfly(x,y);
+ if(shape==='loveletter')return inLetter(x,y);
+ if(shape==='couple')return inCouple(x,y);
+ return false;
+}
+function colorFor(scene,x,y){
+ const shape=scene.shape;
+ if(shape==='rose'&&y>.02)return pick(colors.green);
+ if(shape==='rose'&&Math.hypot(x,y+.35)<.14)return pick(colors.gold);
+ if(shape==='butterfly'&&Math.abs(x)<.05)return pick(colors.gold);
+ if(shape==='loveletter'&&heart(x,y,-.0,.22,.23,.22))return pick(colors.red);
+ if(shape==='couple'&&y<-.34)return pick(colors.gold);
+ const list=scene.palette.flatMap(k=>colors[k]);
+ return pick(list);
+}
+function getPoints(shape){
+ const scaleX=Math.min(W*.43,H*.255);
+ const scaleY=Math.min(H*.255,W*.43);
+ // Dense character grid: each tiny glyph acts like one coloured pixel.
+ const spacing=Math.max(4.0,Math.min(5.2,W/86));
+ const points=[];
+ for(let y=-1.16;y<=1.16;y+=spacing/scaleY){
+  for(let x=-1.3;x<=1.3;x+=spacing/scaleX){
+   if(inside(shape,x,y))points.push({x:W/2+x*scaleX,y:H*.365-y*scaleY,nx:x,ny:y});
+  }
+ }
+ // Hard cap particle count to keep older phones responsive.
+ const limit=2600;
+ if(points.length>limit){
+  const stride=points.length/limit, reduced=[];
+  for(let i=0;i<limit;i++)reduced.push(points[Math.floor(i*stride)]);
+  return reduced;
+ }
+ return points;
+}
+function setScene(index,instant=false){
+ sceneNo=index%scenes.length;
+ const scene=scenes[sceneNo],targets=getPoints(scene.shape),old=particles;
+ particles=targets.map((p,i)=>{
+  const prior=old.length?old[Math.floor(i*old.length/Math.max(1,targets.length))]:null;
+  return {
+   x:instant?p.x:(prior?prior.x:rand(0,W)),
+   y:instant?p.y:(prior?prior.y:rand(0,H)),
+   tx:p.x,ty:p.y,
+   char:pick(glyphs),color:colorFor(scene,p.nx,p.ny),
+   size:rand(4.0,5.4),phase:rand(0,Math.PI*2)
+  };
+ });
+ effects=Array.from({length:34},()=>({
+  x:rand(W*.12,W*.88),y:rand(H*.12,H*.72),
+  vx:rand(-.16,.16),vy:rand(-.34,-.07),
+  char:pick(['.','*','+','·','<','3']),phase:rand(0,7),
+  color:pick(colors[scene.palette[0]])
+ }));
+ words.classList.remove('on');
+ words.replaceChildren(document.createTextNode(scene.headline));
+ const detail=document.createElement('small');detail.textContent=scene.detail;words.appendChild(detail);
+ setTimeout(()=>words.classList.add('on'),instant?20:220);
+ sceneStarted=performance.now();
+}
+function resize(){
+ D=Math.min(devicePixelRatio||1,1.35);W=innerWidth;H=innerHeight;
+ canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);
+ ctx.setTransform(D,0,0,D,0,0);
+ setScene(sceneNo,true);
+}
+function draw(now){
+ if(now-lastFrame<41){requestAnimationFrame(draw);return;}
+ lastFrame=now;
+ ctx.clearRect(0,0,W,H);
+ const elapsed=(now-sceneStarted)/1000;
+ const build=Math.min(1,elapsed/1.35);
+ const ease=1-Math.pow(1-build,3);
+ const pulse=1+Math.sin(now*.002)*.018;
+ const cx=W/2,cy=H*.365;
+
+ for(const p of particles){
+  const spring=Math.max(.045,ease*.17);
+  p.x+=(p.tx-p.x)*spring;p.y+=(p.ty-p.y)*spring;
+  const drift=Math.sin(now*.0018+p.phase)*.34;
+  const x=cx+(p.x-cx)*pulse+drift;
+  const y=cy+(p.y-cy)*pulse+drift*.35;
+  ctx.globalAlpha=.78+.22*(.5+.5*Math.sin(now*.0025+p.phase));
+  ctx.fillStyle=p.color;
+  ctx.font=`${p.size}px ui-monospace,monospace`;
+  ctx.fillText(p.char,x,y);
+ }
+
+ // Floating petals and tiny heart-shaped glimmers.
+ for(const e of effects){
+  e.x+=e.vx+Math.sin(now*.0008+e.phase)*.18;
+  e.y+=e.vy;
+  if(e.y<-12){e.y=H*.82+rand(0,H*.15);e.x=rand(W*.08,W*.92)}
+  ctx.globalAlpha=.18+.5*(.5+.5*Math.sin(now*.002+e.phase));
+  ctx.fillStyle=e.color;ctx.font='9px ui-monospace,monospace';
+  ctx.fillText(e.char,e.x,e.y);
+ }
+ // A shooting trail passes behind the main figure once in each scene.
+ const phase=(elapsed%5.2)/5.2;
+ if(phase<.22){
+  const q=phase/.22;
+  const x=W*(.08+q*.82),y=H*(.12+q*.12);
+  ctx.globalAlpha=1-q*.65;ctx.fillStyle='#ffe0ec';
+  ctx.font='9px monospace';ctx.fillText('*.·',x,y);
+ }
+ ctx.globalAlpha=1;
+ requestAnimationFrame(draw);
+}
+function nextScene(){setScene((sceneNo+1)%scenes.length)}
+window.addEventListener('resize',()=>{if(started)resize();});
+setInterval(()=>{if(started)nextScene();},5200);
+passwordInput.focus({preventScroll:true});
+})();
+</script>
+</body>
+</html>
